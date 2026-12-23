@@ -52,11 +52,12 @@
   const env = $('env'), veil = $('veil');
   let doc = null, opened = false, timer;
 
+  const greeting = (g, n) => { g = (g || '').trim() || 'Hola'; if (!n) return g; const has = g.toLowerCase().includes(n.toLowerCase()); const t = has ? g : g + ' ' + n; return /[,:!.]$/.test(t) ? t : t + ','; };
   function setEnvelope(name, greet) {
     $('title').textContent = name ? `${name}, tienes una carta` : 'Tienes una carta';
     $('to').replaceChildren(name ? 'Para ' : 'Para ti');
     if (name) { const b = document.createElement('b'); b.textContent = name; $('to').append(b); }
-    $('peek').textContent = name ? `${greet} ${name},` : 'Hola,';
+    $('peek').textContent = name ? greeting(greet, name) : 'Hola,';
     document.title = name ? `Una carta para ${name}` : 'Una carta para ti';
   }
 
@@ -105,7 +106,7 @@
   });
 
   function fillCard(p) {
-    $('hi').textContent = `${doc.greet || 'Hola'} ${doc.name},`;
+    $('hi').textContent = greeting(doc.greet, doc.name);
     $('msg').textContent = p.msg || '';
     $('from').textContent = p.from || '';
     $('pics').replaceChildren(...(p.photos || []).map((src, i) => {

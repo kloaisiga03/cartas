@@ -52,9 +52,11 @@
         <p class="sub">El mensaje y las fotos se guardan cifrados con el código: sin él, nadie puede leerlos.</p>
         <div class="two">
           <div><label for="f-name">Nombre de tu amigo</label><input id="f-name" type="text" autocomplete="off" placeholder="Ana"></div>
-          <div><label for="f-greet">Saludo</label>
-            <select id="f-greet"><option>Querida</option><option>Querido</option><option>Querid@</option><option>Hola</option><option>Mi querida</option><option>Mi querido</option></select></div>
+          <div><label for="f-greet">Saludo <small>(escríbelo como quieras)</small></label>
+            <input id="f-greet" type="text" list="greet-ideas" autocomplete="off" placeholder="Querida, Mi niña linda, Hermana…">
+            <datalist id="greet-ideas"><option value="Querida"><option value="Querido"><option value="Mi querida"><option value="Mi querido"><option value="Hola"><option value="Mi amiga del alma"><option value="Para mi persona favorita"></datalist></div>
         </div>
+        <p class="note" id="greetPreview"></p>
         <label for="f-slug">Final del enlace <small>(se pone solo, sin acentos ni espacios)</small></label>
         <input id="f-slug" type="text" autocomplete="off" placeholder="ana">
 
@@ -246,21 +248,21 @@
   function resetForm() {
     Object.assign(st, { editing: null, doc: null, key: null, photos: [] });
     for (const id of ['f-name', 'f-slug', 'f-msg', 'passcode', 'f-hint', 'unlock-passcode']) $(id).value = '';
-    $('f-greet').value = 'Querida'; $('f-slug').disabled = false; delete $('f-slug').dataset.touched;
+    $('f-greet').value = ''; $('f-slug').disabled = false; delete $('f-slug').dataset.touched;
     $('formTitle').textContent = 'Nueva carta'; $('codeLabel').textContent = 'Código secreto';
     $('unlockBox').hidden = true; $('contentBox').hidden = false; $('unlockErr').textContent = '';
-    renderThumbs(); renderList();
+    renderThumbs(); renderList(); showGreet();
   }
 
   function editLetter(l) {
     resetForm();
     Object.assign(st, { editing: l.slug, doc: l });
-    $('f-name').value = l.name; $('f-greet').value = l.greet || 'Hola'; $('f-slug').value = l.slug; $('f-slug').disabled = true;
+    $('f-name').value = l.name; $('f-greet').value = l.greet || ''; $('f-slug').value = l.slug; $('f-slug').disabled = true;
     $('f-hint').value = l.hint || '';
     $('formTitle').textContent = 'Editar carta de ' + l.name;
     $('codeLabel').textContent = 'Código nuevo (déjalo vacío para no cambiarlo)';
     $('unlockBox').hidden = false; $('contentBox').hidden = true;
-    status(''); renderList(); $('unlock-passcode').focus();
+    status(''); renderList(); showGreet(); $('unlock-passcode').focus();
   }
 
   $('unlockBtn').addEventListener('click', async () => {
@@ -283,6 +285,9 @@
 
   $('f-name').addEventListener('input', () => { if (!st.editing && !$('f-slug').dataset.touched) $('f-slug').value = Cripto.slugify($('f-name').value); });
   $('f-slug').addEventListener('input', () => { $('f-slug').dataset.touched = 1; });
+  const greeting = (g, n) => { g = (g || '').trim() || 'Hola'; if (!n) return g; const has = g.toLowerCase().includes(n.toLowerCase()); const t = has ? g : g + ' ' + n; return /[,:!.]$/.test(t) ? t : t + ','; };
+  const showGreet = () => { const n = $('f-name').value.trim(); $('greetPreview').textContent = n ? 'Así empezará la carta: «' + greeting($('f-greet').value, n) + '»' : ''; };
+  for (const id of ['f-greet', 'f-name']) $(id).addEventListener('input', showGreet);
   $('newBtn').addEventListener('click', () => { resetForm(); status(''); $('f-name').focus(); });
 
   async function shrink(file) {
@@ -323,7 +328,7 @@
     try {
       const from = $('f-from').value.trim(); store('carta-firma', from);
       const { letter } = await Cripto.makeLetter(
-        { name, greet: $('f-greet').value, hint: $('f-hint').value.trim() },
+        { name, greet: $('f-greet').value.trim(), hint: $('f-hint').value.trim() },
         { msg: $('f-msg').value, from, photos: st.photos.map(p => p.b64) },
         code, st.key, st.doc);
       text = JSON.stringify(letter);
