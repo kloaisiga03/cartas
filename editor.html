@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Escribir cartas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Nunito:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="recursos/estilo.css">
+</head>
+<body class="ed">
+<main>
+  <section class="editor">
+    <header>
+      <h1>Tus cartas</h1>
+    </header>
+
+    <div class="panel">
+      <h2>Conexión con tu web</h2>
+      <p class="sub">Con tu clave de GitHub puedes escribir cartas desde cualquier computadora o celular: se guardan y se publican directo en tu web.</p>
+      <label for="repo">Tu usuario y repositorio de GitHub <small>(por ejemplo: tu-usuario/cartas)</small></label>
+      <input id="repo" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="tu-usuario/cartas">
+      <label for="gh-token">Clave de GitHub <small>(se guarda solo en este navegador)</small></label>
+      <div class="folder">
+        <input id="gh-token" type="password" autocomplete="off" spellcheck="false" placeholder="Pega aquí tu clave (empieza por github_pat_)" style="flex:1 1 240px">
+        <button class="btn sm" id="connect" type="button">Conectar</button>
+        <button class="btn ghost sm" id="forgetToken" type="button" hidden>Borrar clave</button>
+      </div>
+      <p class="status" id="pubStatus" role="status"></p>
+      <details id="folderBox">
+        <summary>Copia en tu computadora (opcional)</summary>
+        <p class="note" id="folderHelp">En Chrome o Edge puedes elegir la carpeta <b>Cartas con sobre</b>: cada carta se guardará también ahí como copia de seguridad. Sin clave, las cartas se guardan solo en la carpeta y luego tienes que subirlas a GitHub a mano.</p>
+        <div class="folder">
+          <button class="btn ghost sm" id="pick" type="button">Elegir carpeta</button>
+          <span id="folderName">Ninguna carpeta elegida</span>
+        </div>
+      </details>
+    </div>
+
+    <div class="cols">
+      <div class="panel">
+        <h2>Cartas</h2>
+        <p class="sub">Copia el enlace de cada amigo y mándale su código por separado.</p>
+        <ul class="list" id="list"></ul>
+        <p class="empty" id="empty">Conecta tu web con la clave para ver tus cartas.</p>
+      </div>
+
+      <form class="panel" id="form">
+        <h2 id="formTitle">Nueva carta</h2>
+        <p class="sub">El mensaje y las fotos se guardan cifrados con el código: sin él, nadie puede leerlos.</p>
+        <div class="two">
+          <div><label for="f-name">Nombre de tu amigo</label><input id="f-name" type="text" autocomplete="off" placeholder="Ana"></div>
+          <div><label for="f-greet">Saludo</label>
+            <select id="f-greet"><option>Querida</option><option>Querido</option><option>Querid@</option><option>Hola</option><option>Mi querida</option><option>Mi querido</option></select></div>
+        </div>
+        <label for="f-slug">Final del enlace <small>(se pone solo, sin acentos ni espacios)</small></label>
+        <input id="f-slug" type="text" autocomplete="off" placeholder="ana">
+
+        <div class="unlock" id="unlockBox" hidden>
+          <p>Para ver o cambiar el mensaje y las fotos de esta carta, escribe su código.</p>
+          <input id="unlock-passcode" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Código actual">
+          <div class="row"><button class="btn sm" id="unlockBtn" type="button">Abrir carta</button><button class="btn ghost sm" id="resetBtn" type="button">Olvidé el código: escribirla de nuevo</button></div>
+          <p class="status bad" id="unlockErr"></p>
+        </div>
+
+        <div id="contentBox">
+          <label for="f-msg">Tu mensaje</label>
+          <textarea id="f-msg" placeholder="Escribe aquí tu carta…"></textarea>
+          <label for="f-photos">Fotos <small>(puedes elegir varias)</small></label>
+          <input id="f-photos" type="file" accept="image/*" multiple>
+          <div class="thumbs" id="thumbs"></div>
+          <label for="f-from">Firma</label>
+          <input id="f-from" type="text" autocomplete="off" placeholder="Con todo mi cariño, tu amiga">
+        </div>
+
+        <div class="two">
+          <div><label for="passcode" id="codeLabel">Código secreto</label><input id="passcode" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="ej. tortuga27"></div>
+          <div><label for="f-hint">Pista <small>(opcional, la verá tu amigo)</small></label><input id="f-hint" type="text" autocomplete="off" placeholder="¿Dónde nos conocimos?"></div>
+        </div>
+        <p class="note">El código no distingue mayúsculas. Usa al menos 6 caracteres y apúntalo: si lo pierdes, la carta no se puede volver a abrir.</p>
+        <div class="row" style="justify-content:flex-start">
+          <button class="btn" id="saveBtn" type="submit">Guardar y publicar</button>
+          <button class="btn ghost" id="newBtn" type="button">Nueva carta</button>
+        </div>
+        <p class="status" id="status" role="status"></p>
+      </form>
+    </div>
+  </section>
+</main>
+
+<script src="recursos/cripto.js"></script>
+<script>
+{
+  const $ = id => document.getElementById(id);
+  const te = new TextEncoder();
+  const canPick = 'showDirectoryPicker' in window;
+  let dir = null, letters = [], shas = null; // shas: {slug: sha} de los archivos en GitHub
+  const st = { editing: null, doc: null, key: null, photos: [] };
+
+  const status = (t, cls) => { $('status').textContent = t; $('status').className = 'status ' + (cls || ''); };
+  const pub = (t, cls) => { $('pubStatus').textContent = t; $('pubStatus').className = 'status ' + (cls || ''); };
+  const store = (k, v) => { try { v === undefined ? (v = localStorage.getItem(k)) : localStorage.setItem(k, v); } catch (e) {} return v; };
+  const token = () => $('gh-token').value.trim();
+  const repo = () => { const m = $('repo').value.trim().replace(/^https?:\/\/github\.com\//, '').replace(/\/+$/, '').match(/^([\w.-]+)\/([\w.-]+)$/); return m ? { owner: m[1], name: m[2] } : null; };
+  const baseURL = () => { const r = repo(); if (!r) return ''; return r.name.toLowerCase() === r.owner.toLowerCase() + '.github.io' ? 'https://' + r.name.toLowerCase() : `https://${r.owner.toLowerCase()}.github.io/${r.name}`; };
+  const online = () => !!(shas && token());
+
+  // ---------- ajustes ----------
+  const onPages = /\.github\.io$/.test(location.hostname);
+  const guess = onPages ? location.hostname.split('.')[0] + '/' + (location.pathname.split('/')[1] || location.hostname) : '';
+  $('repo').value = store('carta-repo') || guess;
+  $('gh-token').value = store('carta-gh-token') || '';
+  $('f-from').value = store('carta-firma') || '';
+  const showForget = () => { $('forgetToken').hidden = !token(); };
+  showForget();
+  $('repo').addEventListener('change', () => { store('carta-repo', $('repo').value.trim()); renderList(); });
+  $('forgetToken').addEventListener('click', () => {
+    $('gh-token').value = ''; try { localStorage.removeItem('carta-gh-token'); } catch (e) {}
+    shas = null; showForget(); pub('Clave borrada de este navegador.'); letters = []; renderList();
+  });
+  $('connect').addEventListener('click', connect);
+  if (!Cripto.ready) status('Este navegador no permite cifrar. Usa Chrome, Edge o Safari actualizados.', 'bad');
+  if (!canPick) { $('pick').hidden = true; $('folderHelp').textContent = 'Este navegador no puede guardar en una carpeta de tu computadora. No pasa nada: con la clave, todo se guarda en tu web.'; }
+
+  // ---------- GitHub ----------
+  const utf8b64 = t => { const u = te.encode(t); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
+  async function gh(path, opts = {}, raw = false) {
+    const r0 = repo();
+    let r;
+    try {
+      r = await fetch(`https://api.github.com/repos/${r0.owner}/${r0.name}${path}`, { ...opts, cache: 'no-store', headers: {
+        Authorization: 'Bearer ' + token(), Accept: raw ? 'application/vnd.github.raw' : 'application/vnd.github+json',
+        ...(opts.body ? { 'Content-Type': 'application/json' } : {}) } });
+    } catch (e) { throw new Error('No se pudo conectar con GitHub. Revisa tu internet.'); }
+    if (r.status === 401) throw new Error('La clave de GitHub no es válida o caducó. Crea otra y pégala de nuevo.');
+    if (r.ok) return raw ? r.text() : (r.status === 204 ? null : r.json());
+    let why = ''; try { why = (await r.json()).message || ''; } catch (e) {}
+    const e = new Error(); e.status = r.status;
+    if (r.status === 404) e.message = 'No encontré ese repositorio (o la clave no tiene acceso a él). Revisa el nombre y los permisos de la clave.';
+    else if (r.status === 403) e.message = 'La clave no tiene permiso para escribir en el repositorio. Créala con permiso «Contents: Read and write».' + (why ? ' (' + why + ')' : '');
+    else if (r.status === 409 || r.status === 422) e.message = 'La carta cambió en otro dispositivo. Toca «Conectar» para recargar y vuelve a intentarlo.';
+    else e.message = `GitHub respondió con un error (${r.status})${why ? ': ' + why : ''}.`;
+    throw e;
+  }
+
+  async function connect() {
+    if (!token()) { pub('Pega tu clave de GitHub.', 'bad'); return; }
+    if (!repo()) { pub('Escribe tu usuario y repositorio así: tu-usuario/cartas', 'bad'); return; }
+    store('carta-gh-token', token()); store('carta-repo', $('repo').value.trim()); showForget();
+    $('connect').disabled = true; pub('Conectando con GitHub…');
+    try { await loadRemote(); pub(`Conectada ✓ ${letters.length} ${letters.length === 1 ? 'carta' : 'cartas'} en tu web.`, 'ok'); }
+    catch (e) { shas = null; pub(e.message, 'bad'); }
+    $('connect').disabled = false;
+  }
+
+  async function loadRemote() {
+    await gh('');
+    let list = [];
+    try { list = await gh('/contents/cartas'); }
+    catch (e) { if (e.status !== 404) throw e; }
+    shas = {};
+    const files = (Array.isArray(list) ? list : []).filter(f => f.type === 'file' && /^[a-z0-9-]+\.json$/.test(f.name));
+    const got = await Promise.all(files.map(async f => {
+      const slug = f.name.slice(0, -5); shas[slug] = f.sha;
+      try { const d = JSON.parse(await gh('/contents/cartas/' + f.name, {}, true)); return d.wrap && d.data ? { slug, ...d } : null; }
+      catch (e) { return null; }
+    }));
+    letters = got.filter(Boolean).sort((a, b) => a.name.localeCompare(b.name, 'es'));
+    renderList();
+    if (dir) backup();
+  }
+
+  async function ghPut(slug, text, label) {
+    const body = { message: label + ' ' + slug, content: utf8b64(text) };
+    if (shas[slug]) body.sha = shas[slug];
+    const res = await gh('/contents/cartas/' + slug + '.json', { method: 'PUT', body: JSON.stringify(body) });
+    shas[slug] = res.content.sha;
+  }
+  async function ghDelete(slug) {
+    if (!shas[slug]) return;
+    await gh('/contents/cartas/' + slug + '.json', { method: 'DELETE', body: JSON.stringify({ message: 'Borrar carta ' + slug, sha: shas[slug] }) });
+    delete shas[slug];
+  }
+
+  // ---------- carpeta (copia opcional) ----------
+  $('pick').addEventListener('click', async () => {
+    try {
+      const h = await showDirectoryPicker({ mode: 'readwrite', id: 'cartas' });
+      let hasIndex = false;
+      try { await h.getFileHandle('index.html'); hasIndex = true; } catch (e) {}
+      dir = h.name === 'cartas' && !hasIndex ? h : await h.getDirectoryHandle('cartas', { create: true });
+      $('folderName').textContent = 'Copia en: ' + (dir === h ? h.name : h.name + '/cartas');
+      if (online()) await backup(); else await readFolder();
+    } catch (e) { if (e.name !== 'AbortError') status('No se pudo abrir la carpeta.', 'bad'); }
+  });
+  async function writeLocal(slug, text) {
+    const fh = await dir.getFileHandle(slug + '.json', { create: true });
+    const w = await fh.createWritable(); await w.write(text); await w.close();
+  }
+  async function backup() {
+    try { for (const l of letters) { const { slug, ...d } = l; await writeLocal(slug, JSON.stringify(d)); } }
+    catch (e) { status('No se pudo copiar las cartas a tu carpeta.', 'bad'); }
+  }
+  async function readFolder() {
+    letters = [];
+    for await (const [name, h] of dir.entries()) {
+      if (h.kind !== 'file' || !name.endsWith('.json')) continue;
+      try { const d = JSON.parse(await (await h.getFile()).text()); if (d.wrap && d.data) letters.push({ slug: name.slice(0, -5), ...d }); } catch (e) {}
+    }
+    letters.sort((a, b) => a.name.localeCompare(b.name, 'es'));
+    renderList();
+  }
+
+  // ---------- lista ----------
+  function renderList() {
+    $('empty').hidden = letters.length > 0;
+    $('empty').textContent = online() || dir ? 'Todavía no hay cartas. Escribe la primera aquí al lado.' : 'Conecta tu web con la clave para ver tus cartas.';
+    const b = (baseURL() || 'https://tu-usuario.github.io/cartas') + '/';
+    const ul = $('list'); ul.replaceChildren();
+    for (const l of letters) {
+      const li = document.createElement('li'); if (l.slug === st.editing) li.className = 'cur';
+      const name = document.createElement('b'); name.textContent = l.name;
+      const c = document.createElement('code'); c.textContent = b + '#' + l.slug;
+      const acts = document.createElement('div'); acts.className = 'acts';
+      const mk = (txt, fn, ghost = true) => { const x = document.createElement('button'); x.type = 'button'; x.className = 'btn sm' + (ghost ? ' ghost' : ''); x.textContent = txt; x.onclick = fn; acts.append(x); return x; };
+      mk('Copiar enlace', async e => { try { await navigator.clipboard.writeText(b + '#' + l.slug); e.target.textContent = 'Copiado'; } catch (err) { e.target.textContent = 'Cópialo a mano'; } setTimeout(() => e.target.textContent = 'Copiar enlace', 1800); }, false);
+      mk('Editar', () => editLetter(l));
+      const del = mk('Borrar', async () => {
+        if (!del.dataset.sure) { del.dataset.sure = 1; del.textContent = '¿Seguro? Toca otra vez'; setTimeout(() => { delete del.dataset.sure; del.textContent = 'Borrar'; }, 3500); return; }
+        del.disabled = true; status('Borrando…');
+        try {
+          if (online()) await ghDelete(l.slug);
+          if (dir) { try { await dir.removeEntry(l.slug + '.json'); } catch (e) {} }
+          letters = letters.filter(x => x.slug !== l.slug);
+          if (st.editing === l.slug) resetForm(); else renderList();
+          status(online() ? `Carta de ${l.name} borrada de tu web.` : `Carta de ${l.name} borrada de la carpeta.`, 'ok');
+        } catch (e) { status(e.message || 'No se pudo borrar.', 'bad'); del.disabled = false; }
+      });
+      li.append(name, c, acts); ul.append(li);
+    }
+  }
+
+  // ---------- formulario ----------
+  function resetForm() {
+    Object.assign(st, { editing: null, doc: null, key: null, photos: [] });
+    for (const id of ['f-name', 'f-slug', 'f-msg', 'passcode', 'f-hint', 'unlock-passcode']) $(id).value = '';
+    $('f-greet').value = 'Querida'; $('f-slug').disabled = false; delete $('f-slug').dataset.touched;
+    $('formTitle').textContent = 'Nueva carta'; $('codeLabel').textContent = 'Código secreto';
+    $('unlockBox').hidden = true; $('contentBox').hidden = false; $('unlockErr').textContent = '';
+    renderThumbs(); renderList();
+  }
+
+  function editLetter(l) {
+    resetForm();
+    Object.assign(st, { editing: l.slug, doc: l });
+    $('f-name').value = l.name; $('f-greet').value = l.greet || 'Hola'; $('f-slug').value = l.slug; $('f-slug').disabled = true;
+    $('f-hint').value = l.hint || '';
+    $('formTitle').textContent = 'Editar carta de ' + l.name;
+    $('codeLabel').textContent = 'Código nuevo (déjalo vacío para no cambiarlo)';
+    $('unlockBox').hidden = false; $('contentBox').hidden = true;
+    status(''); renderList(); $('unlock-passcode').focus();
+  }
+
+  $('unlockBtn').addEventListener('click', async () => {
+    if (!Cripto.norm($('unlock-passcode').value)) return;
+    $('unlockBtn').disabled = true; $('unlockErr').textContent = '';
+    try {
+      const { key, payload } = await Cripto.openLetter(st.doc, $('unlock-passcode').value);
+      st.key = key; st.photos = (payload.photos || []).map(b => ({ b64: b }));
+      $('f-msg').value = payload.msg || ''; $('f-from').value = payload.from || '';
+      $('unlockBox').hidden = true; $('contentBox').hidden = false; renderThumbs();
+    } catch (e) { $('unlockErr').textContent = 'Ese no es el código de esta carta.'; }
+    $('unlockBtn').disabled = false;
+  });
+  $('resetBtn').addEventListener('click', () => {
+    st.key = null; st.photos = [];
+    $('unlockBox').hidden = true; $('contentBox').hidden = false;
+    $('codeLabel').textContent = 'Código nuevo'; renderThumbs();
+    status('Escribe la carta otra vez y ponle un código nuevo.');
+  });
+
+  $('f-name').addEventListener('input', () => { if (!st.editing && !$('f-slug').dataset.touched) $('f-slug').value = Cripto.slugify($('f-name').value); });
+  $('f-slug').addEventListener('input', () => { $('f-slug').dataset.touched = 1; });
+  $('newBtn').addEventListener('click', () => { resetForm(); status(''); $('f-name').focus(); });
+
+  async function shrink(file) {
+    const bmp = await createImageBitmap(file);
+    const k = Math.min(1, 1200 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', .82).split(',')[1];
+  }
+  $('f-photos').addEventListener('change', async e => {
+    const files = [...e.target.files].filter(f => f.type.startsWith('image/')); e.target.value = '';
+    for (const f of files) {
+      try { st.photos.push({ b64: await shrink(f) }); renderThumbs(); }
+      catch (err) { status('No se pudo leer una de las fotos (prueba con JPG o PNG).', 'bad'); }
+    }
+  });
+  function renderThumbs() {
+    $('thumbs').replaceChildren(...st.photos.map((ph, i) => {
+      const d = document.createElement('div');
+      const img = document.createElement('img'); img.src = 'data:image/jpeg;base64,' + ph.b64; img.alt = '';
+      const x = document.createElement('button'); x.type = 'button'; x.textContent = '×'; x.setAttribute('aria-label', 'Quitar foto');
+      x.onclick = () => { st.photos.splice(i, 1); renderThumbs(); };
+      d.append(img, x); return d;
+    }));
+  }
+
+  $('form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const name = $('f-name').value.trim(), slug = st.editing || Cripto.slugify($('f-slug').value || name), code = $('passcode').value;
+    if (!online() && !dir) return status('Primero conecta tu web con la clave (o elige una carpeta de tu computadora).', 'bad');
+    if (!name) return status('Escribe el nombre de tu amigo.', 'bad');
+    if (!slug) return status('Elige un final para el enlace.', 'bad');
+    if ($('contentBox').hidden) return status('Primero abre la carta con su código.', 'bad');
+    if (!st.editing && letters.some(l => l.slug === slug)) return status('Ya hay una carta con ese enlace. Cambia el final del enlace.', 'bad');
+    if ((!st.key || Cripto.norm(code)) && Cripto.norm(code).length < 4) return status('El código debe tener al menos 4 caracteres (mejor 6 o más).', 'bad');
+    $('saveBtn').disabled = true; status('Cifrando…');
+    let text = '';
+    try {
+      const from = $('f-from').value.trim(); store('carta-firma', from);
+      const { letter } = await Cripto.makeLetter(
+        { name, greet: $('f-greet').value, hint: $('f-hint').value.trim() },
+        { msg: $('f-msg').value, from, photos: st.photos.map(p => p.b64) },
+        code, st.key, st.doc);
+      text = JSON.stringify(letter);
+      if (online()) { status('Publicando en tu web…'); await ghPut(slug, text, st.editing ? 'Editar carta' : 'Nueva carta'); }
+      if (dir) await writeLocal(slug, text);
+      letters = [...letters.filter(x => x.slug !== slug), { slug, ...letter }].sort((a, b) => a.name.localeCompare(b.name, 'es'));
+      resetForm(); $('f-from').value = from;
+      status(online() ? `Carta de ${name} publicada ✓ En uno o dos minutos ya se podrá abrir con su enlace.` : `Carta de ${name} guardada en la carpeta. Súbela a GitHub para que funcione el enlace.`, 'ok');
+    } catch (err) {
+      status(err.message || 'No se pudo guardar la carta.', 'bad');
+      if (text) {
+        const a = document.createElement('a');
+        a.className = 'btn ghost sm'; a.style.marginTop = '10px';
+        a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.download = slug + '.json';
+        a.textContent = 'Descargar la carta para no perderla (' + slug + '.json)';
+        const p = document.createElement('p'); p.className = 'note';
+        p.textContent = 'Guarda el archivo descargado en la carpeta «cartas» de tu web en GitHub (Add file → Upload files).';
+        $('status').append(document.createElement('br'), a, p);
+      }
+    }
+    $('saveBtn').disabled = false;
+  });
+
+  renderList();
+  if (token() && repo()) connect();
+}
+</script>
+</body>
+</html>

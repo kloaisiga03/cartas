@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Una carta para ti</title>
+<meta name="description" content="Tienes una carta. Ábrela con tu código.">
+<meta property="og:title" content="Tienes una carta">
+<meta property="og:description" content="Toca el sobre y escribe tu código para abrirla.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Nunito:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="recursos/estilo.css">
+</head>
+<body>
+<div class="snow" id="snow" aria-hidden="true"></div>
+<main>
+  <section class="stage">
+    <h1 id="title">Tienes una carta</h1>
+    <button class="env" id="env" type="button" aria-label="Abrir el sobre">
+      <span class="back"></span>
+      <span class="letter" aria-hidden="true"><p id="peek">Hola,</p><i></i><i></i><i></i></span>
+      <span class="pocket"></span>
+      <span class="flap"></span>
+      <span class="seal"><svg viewBox="0 0 24 24"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.7 4.5c2.2 0 3.6 1.3 5.3 3.2 1.7-1.9 3.1-3.2 5.3-3.2 3.7 0 5.8 3.9 4.3 7.3C19.5 16.4 12 21 12 21z"/></svg></span>
+      <span class="to" id="to">Para ti</span>
+    </button>
+    <p class="hint" id="hint">Buscando tu carta…</p>
+    <form class="lock" id="lock" hidden>
+      <label for="code" id="lockLabel">Escribe tu código para abrirla</label>
+      <input id="code" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Tu código secreto">
+      <button class="btn light" id="lockBtn" type="submit">Abrir</button>
+      <p class="err" id="err" role="alert"></p>
+    </form>
+  </section>
+</main>
+
+<div class="veil" id="veil" role="dialog" aria-modal="true" aria-labelledby="hi">
+  <article class="card" id="card">
+    <h2 id="hi">Hola,</h2>
+    <p class="msg" id="msg"></p>
+    <div class="pics" id="pics"></div>
+    <p class="sign" id="from"></p>
+    <div class="row"><button class="btn ghost" id="close" type="button">Guardar en el sobre</button></div>
+  </article>
+</div>
+
+<script src="recursos/cripto.js"></script>
+<script>
+{
+  const $ = id => document.getElementById(id);
+  const env = $('env'), veil = $('veil');
+  let doc = null, opened = false, timer;
+
+  function setEnvelope(name, greet) {
+    $('title').textContent = name ? `${name}, tienes una carta` : 'Tienes una carta';
+    $('to').replaceChildren(name ? 'Para ' : 'Para ti');
+    if (name) { const b = document.createElement('b'); b.textContent = name; $('to').append(b); }
+    $('peek').textContent = name ? `${greet} ${name},` : 'Hola,';
+    document.title = name ? `Una carta para ${name}` : 'Una carta para ti';
+  }
+
+  async function load() {
+    shut(true); doc = null; opened = false;
+    $('lock').hidden = true; $('err').textContent = ''; $('code').value = '';
+    setEnvelope('', '');
+    const slug = Cripto.slugify(decodeURIComponent(location.hash.slice(1)));
+    if (!slug) { $('hint').textContent = 'Abre el enlace que te enviaron para ver tu carta.'; return; }
+    $('hint').textContent = 'Buscando tu carta…';
+    try {
+      const r = await fetch('cartas/' + slug + '.json', { cache: 'no-store' });
+      if (!r.ok) throw new Error(r.status);
+      doc = await r.json();
+      setEnvelope(doc.name, doc.greet || 'Hola');
+      $('hint').textContent = 'Toca el sobre para abrirlo';
+      $('lockLabel').textContent = doc.hint ? `Pista: ${doc.hint}` : 'Escribe tu código para abrirla';
+    } catch (e) {
+      $('hint').textContent = location.protocol === 'file:'
+        ? 'Esta página necesita estar en internet (por ejemplo en Netlify) para abrir las cartas.'
+        : 'No encontré esta carta. Revisa que el enlace esté completo.';
+    }
+  }
+
+  env.addEventListener('click', () => {
+    if (!doc || env.classList.contains('open')) return;
+    if (opened) return openEnvelope();
+    $('lock').hidden = false; $('hint').textContent = ''; $('code').focus();
+  });
+
+  $('lock').addEventListener('submit', async e => {
+    e.preventDefault();
+    if (!Cripto.norm($('code').value)) { $('err').textContent = 'Escribe tu código.'; return; }
+    if (!Cripto.ready) { $('err').textContent = 'Tu navegador no puede abrir cartas cifradas. Prueba con otro.'; return; }
+    $('lockBtn').disabled = true; $('err').textContent = 'Comprobando…';
+    try {
+      const { payload } = await Cripto.openLetter(doc, $('code').value);
+      fillCard(payload); opened = true;
+      $('err').textContent = ''; $('lock').hidden = true;
+      openEnvelope();
+    } catch (err) {
+      $('err').textContent = 'Ese no es el código. Inténtalo otra vez.';
+      env.classList.remove('shake'); void env.offsetWidth; env.classList.add('shake');
+    }
+    $('lockBtn').disabled = false;
+  });
+
+  function fillCard(p) {
+    $('hi').textContent = `${doc.greet || 'Hola'} ${doc.name},`;
+    $('msg').textContent = p.msg || '';
+    $('from').textContent = p.from || '';
+    $('pics').replaceChildren(...(p.photos || []).map((src, i) => {
+      const f = document.createElement('figure'); f.style.setProperty('--r', (i % 2 ? 2.5 : -2.5) + 'deg');
+      const img = document.createElement('img'); img.src = 'data:image/jpeg;base64,' + src; img.alt = 'Foto juntos';
+      f.append(img); return f;
+    }));
+  }
+
+  function openEnvelope() {
+    env.classList.add('open'); $('hint').textContent = '';
+    const fast = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    timer = setTimeout(() => { veil.classList.add('on'); $('card').scrollTop = 0; $('close').focus({ preventScroll: true }); }, fast ? 50 : 1500);
+  }
+  function shut(instant) {
+    clearTimeout(timer); veil.classList.remove('on');
+    setTimeout(() => { env.classList.remove('open'); if (doc) $('hint').textContent = 'Toca el sobre para volver a abrirla'; if (!instant) env.focus(); }, instant ? 0 : 350);
+  }
+  $('close').addEventListener('click', () => shut(false));
+  veil.addEventListener('click', e => { if (e.target === veil) shut(false); });
+  addEventListener('keydown', e => { if (e.key === 'Escape' && veil.classList.contains('on')) shut(false); });
+  addEventListener('hashchange', load);
+
+  $('snow').innerHTML = Array.from({ length: 40 }, () =>
+    `<i style="left:${Math.random() * 100}%;animation-duration:${8 + Math.random() * 10}s;animation-delay:${-Math.random() * 18}s;transform:scale(${.4 + Math.random() * .8})"></i>`).join('');
+
+  load();
+}
+</script>
+</body>
+</html>

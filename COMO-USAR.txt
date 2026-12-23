@@ -1,0 +1,65 @@
+CARTAS CON SOBRE — CÓMO USARLAS (GitHub Pages, gratis)
+=====================================================
+
+Qué hay en esta carpeta
+-----------------------
+index.html     La página que ven tus amigos (el sobre).
+editor.html    Donde escribes las cartas.
+cartas/        Aquí está cada carta, cifrada (andrea.json, chilly-willy.json…).
+recursos/      Estilos y cifrado. No hace falta tocarlo.
+
+cartas/ejemplo.json es una carta de prueba (código: prueba).
+
+
+1. Crear la web en GitHub (solo la primera vez)
+-----------------------------------------------
+1. Crea una cuenta gratis en https://github.com/signup
+2. Crea un repositorio nuevo: https://github.com/new
+   - Repository name: cartas
+   - Marca "Public" (GitHub Pages gratis necesita que sea público;
+     las cartas siguen protegidas por su código).
+   - Toca "Create repository".
+3. En la página del repositorio, toca "uploading an existing file".
+   Arrastra lo que hay DENTRO de esta carpeta: index.html, editor.html,
+   COMO-USAR.txt y las carpetas cartas y recursos. Toca "Commit changes".
+4. Ve a Settings > Pages. En "Branch" elige "main" y "/ (root)", y toca Save.
+5. En uno o dos minutos tu web estará en:
+   https://TU-USUARIO.github.io/cartas/
+   Prueba: https://TU-USUARIO.github.io/cartas/#ejemplo (código: prueba)
+
+
+2. Crear la clave para el editor (solo la primera vez)
+------------------------------------------------------
+1. Entra en https://github.com/settings/personal-access-tokens/new
+2. Token name: Editor de cartas. Expiration: la que quieras.
+3. Repository access: "Only select repositories" > elige "cartas".
+4. Permissions > Repository permissions > Contents: "Read and write".
+5. Toca "Generate token" y copia la clave (empieza por github_pat_).
+   GitHub solo la muestra una vez. Guárdala en un lugar seguro
+   y no se la pases a nadie.
+
+
+3. Escribir una carta (desde cualquier computadora o celular)
+------------------------------------------------------------
+1. Abre https://TU-USUARIO.github.io/cartas/editor.html
+2. La primera vez en cada navegador: escribe TU-USUARIO/cartas,
+   pega la clave y toca "Conectar".
+3. Escribe el nombre, el mensaje, la firma, las fotos, el código y la pista.
+4. Toca "Guardar y publicar". En uno o dos minutos el enlace ya funciona.
+
+
+4. Comparte
+-----------
+En el editor, toca "Copiar enlace" en la carta de cada amigo y envíaselo.
+Mándale el código por separado, o pon una pista que solo él o ella entienda.
+
+
+Importante
+----------
+- Apunta los códigos. Si pierdes uno, esa carta no se puede abrir
+  (puedes escribirla de nuevo con un código nuevo).
+- Los códigos no distinguen mayúsculas: Tortuga27 = tortuga27.
+- Sin el código nadie puede leer el mensaje ni ver las fotos, ni siquiera
+  mirando los archivos. Lo único visible es el nombre y la pista.
+- Los enlaces viejos de Netlify (cartasdenavidadkl y comforting-meerkat)
+  siguen funcionando para las cartas que ya mandaste.
